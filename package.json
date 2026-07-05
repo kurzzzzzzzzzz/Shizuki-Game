@@ -1,0 +1,11 @@
+{
+  "name": "shizuki-game",
+  "version": "1.0.0",
+  "description": "PixelQuest - retro 2D platformer (Discord Game)",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "test:coverage": "node --test --experimental-test-coverage"
+  },
+  "license": "MIT"
+}
