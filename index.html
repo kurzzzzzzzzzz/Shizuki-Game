@@ -219,8 +219,32 @@ const DB = {
       activeSkin:'default', ownedPowers:[], activePowers:[],
       totalDeaths:0, totalKills:0, lastDaily:null };
   },
-  load() { try { const r=localStorage.getItem(this.KEY); return r ? {...this.defaults(),...JSON.parse(r)} : this.defaults(); } catch { return this.defaults(); } },
-  save(d) { try { localStorage.setItem(this.KEY,JSON.stringify(d)); } catch {} if(window.BotBridge) window.BotBridge.sync(d); }
+  load() {
+    try {
+      const r = localStorage.getItem(this.KEY);
+      if (!r) return this.defaults();
+      const parsed = JSON.parse(r);
+      if (typeof parsed !== 'object' || parsed === null) {
+        console.warn('[DB] Save data is not a valid object, resetting to defaults');
+        return this.defaults();
+      }
+      return { ...this.defaults(), ...parsed };
+    } catch (e) {
+      console.error('[DB] Failed to load save data:', e.message);
+      return this.defaults();
+    }
+  },
+  save(d) {
+    try {
+      localStorage.setItem(this.KEY, JSON.stringify(d));
+    } catch (e) {
+      console.error('[DB] Failed to save data:', e.message);
+      if (window.G) window.G.notif('SAUVEGARDE ÉCHOUÉE');
+    }
+    if (window.BotBridge) {
+      try { window.BotBridge.sync(d); } catch (e) { console.error('[DB] BotBridge sync failed:', e.message); }
+    }
+  }
 };
 
 // ── WORLD DATA ──────────────────────────────────────────────────
@@ -339,7 +363,7 @@ function generateLevel(worldId, lvlIdx) {
         if(isMoving) {
           const amplitude = 40 + rng(s*13+p*7+4)*80;
           movingPlatforms.push({x:px, y:py, w:pw, h:TILE, type:'moving',
-            ox:px, amplitude, speed:0.6+rng(s*13+p*7+5)*0.8,
+            ox:px, oy:py, amplitude, speed:0.6+rng(s*13+p*7+5)*0.8,
             phase:rng(s*13+p*7+6)*Math.PI*2, axis: rng(s*13+p*7+7)>0.5?'x':'y'});
         } else {
           platforms.push({x:px, y:py, w:pw, h:TILE, type:'platform'});
@@ -396,7 +420,7 @@ function generateLevel(worldId, lvlIdx) {
       const isMoving = rng(i*7+2)>0.4;
       if(isMoving) {
         movingPlatforms.push({x:px,y:py,w:pw,h:TILE,type:'moving',
-          ox:px,amplitude:50+rng(i*7+3)*60,speed:0.8+rng(i*7+4)*0.8,
+          ox:px,oy:py,amplitude:50+rng(i*7+3)*60,speed:0.8+rng(i*7+4)*0.8,
           phase:i*1.1,axis:i%2===0?'x':'y'});
       } else {
         platforms.push({x:px,y:py,w:pw,h:TILE,type:'platform'});
@@ -431,14 +455,18 @@ function createEnemy(type, x, y) {
     boss_dragon: {w:110,h:76,hp:65,maxHp:65,speed:2.2,coinDrop:40,isBoss:true,flies:true},
     boss_titan:  {w:76,h:88,hp:100,maxHp:100,speed:1.4,coinDrop:70,isBoss:true}
   };
-  const c = C[type]||C.slime;
+  const c = C[type];
+  if (!c) {
+    console.warn(`[createEnemy] Unknown enemy type "${type}", falling back to slime`);
+  }
+  const stats = c || C.slime;
   return {
-    type, x, y, vx:c.speed, vy:0, w:c.w, h:c.h,
-    hp:c.hp, maxHp:c.maxHp, speed:c.speed, isBoss:!!c.isBoss,
-    coinDrop:c.coinDrop||1, flies:!!c.flies, dead:false,
+    type, x, y, vx:stats.speed, vy:0, w:stats.w, h:stats.h,
+    hp:stats.hp, maxHp:stats.maxHp, speed:stats.speed, isBoss:!!stats.isBoss,
+    coinDrop:stats.coinDrop||1, flies:!!stats.flies, dead:false,
     dir:1, onGround:false, attackTimer:0, attacking:false,
     patrolMin:x-80, patrolMax:x+80,
-    phases:!!c.phases, phaseTimer:0, phaseMode:0
+    phases:!!stats.phases, phaseTimer:0, phaseMode:0
   };
 }
 
@@ -714,7 +742,8 @@ const G = {
   init() {
     this.save=DB.load();
     const p=new URLSearchParams(location.search);
-    if(p.get('discord_id')) { this.save.discordId=p.get('discord_id'); if(!this.save.playerName&&p.get('name')) this.save.playerName=p.get('name'); DB.save(this.save); }
+    const discordId = (p.get('discord_id') || '').trim();
+    if(discordId) { this.save.discordId=discordId; const urlName=(p.get('name')||'').trim(); if(!this.save.playerName&&urlName) this.save.playerName=urlName; DB.save(this.save); }
     if(this.save.playerName) document.getElementById('inp-name').value=this.save.playerName;
     this.updateHUD();
     this.buildWorldSelect();
@@ -875,7 +904,7 @@ const G = {
     lv.movingPlatforms.forEach(mp=>{
       mp.phase+=0.016*mp.speed;
       if(mp.axis==='x') mp.x=mp.ox+Math.sin(mp.phase)*mp.amplitude;
-      else mp.y=mp.oy+(mp.oy||H*0.5)+Math.sin(mp.phase)*mp.amplitude-H*0.5;
+      else mp.y=mp.oy+Math.sin(mp.phase)*mp.amplitude;
       // Clamp
       mp.x=Math.max(0,Math.min(W-mp.w,mp.x));
     });
@@ -1001,7 +1030,8 @@ const G = {
       const atkInterval = en.hp < en.maxHp*0.5 ? 70 : 110; // rage mode at <50% hp
       if(en.attackTimer>atkInterval) {
         en.attackTimer=0; en.attacking=true;
-        setTimeout(()=>{ en.attacking=false; },700);
+        const attackingEnemy = en;
+        setTimeout(()=>{ if(!attackingEnemy.dead) attackingEnemy.attacking=false; },700);
         // Multi projectile
         const shots = en.hp < en.maxHp*0.3 ? 3 : 1;
         for(let s=0;s<shots;s++) {
@@ -1036,7 +1066,10 @@ const G = {
     this.player.dead=2;
     spawnParticles(this.player.x+this.player.w/2,this.player.y+this.player.h/2,'#fff',20,5);
     DB.save(this.save);
+    const currentWorld = this.currentWorld;
+    const currentLevel = this.currentLevelIdx;
     setTimeout(()=>{
+      if(this.currentWorld!==currentWorld||this.currentLevelIdx!==currentLevel) return;
       this.state='gameover';
       this.showScreen('s-gameover');
       document.getElementById('go-stats').innerHTML=`
@@ -1087,7 +1120,15 @@ const G = {
   gainCoins(n) { n=Math.floor(n); this.save.coins+=n; this.save.totalCoins+=n; this.sessionCoins+=n; document.getElementById('hud-coins').textContent=this.save.coins; },
   gainXP(n) {
     this.save.xp+=n; this.sessionXP+=n;
-    while(this.save.xp>=xpForLevel(this.save.level)){ this.save.xp-=xpForLevel(this.save.level); this.save.level++; this.notif(`NIVEAU ${this.save.level} !`); }
+    let safetyLimit = 100;
+    while(this.save.xp>=xpForLevel(this.save.level)) {
+      const needed = xpForLevel(this.save.level);
+      if (needed <= 0) { console.error('[gainXP] xpForLevel returned non-positive value at level', this.save.level); break; }
+      if (--safetyLimit <= 0) { console.error('[gainXP] Level-up loop exceeded safety limit'); break; }
+      this.save.xp -= needed;
+      this.save.level++;
+      this.notif(`NIVEAU ${this.save.level} !`);
+    }
   },
 
   updateHUD() {
@@ -1399,7 +1440,13 @@ function rectsOverlap(a,b) { return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a
 
 // ── BOT API ────────────────────────────────────────────────────
 window.GAME_API = {
-  setPlayer(id,name,data) { G.save={...DB.defaults(),...data,discordId:id,playerName:name}; DB.save(G.save); G.updateHUD(); document.getElementById('inp-name').value=name; },
+  setPlayer(id,name,data) {
+    if (typeof id !== 'string' || !id.trim()) { console.error('[GAME_API.setPlayer] Invalid id'); return; }
+    if (typeof name !== 'string' || !name.trim()) { console.error('[GAME_API.setPlayer] Invalid name'); return; }
+    const safeData = (data && typeof data === 'object' && !Array.isArray(data)) ? data : {};
+    G.save={...DB.defaults(),...safeData,discordId:id.trim(),playerName:name.trim()};
+    DB.save(G.save); G.updateHUD(); document.getElementById('inp-name').value=name.trim();
+  },
   getSave() { return JSON.parse(JSON.stringify(G.save)); },
   getScore() { return G.score; },
   getCoins() { return G.save.coins; },
@@ -1413,7 +1460,19 @@ window.GAME_API = {
     return {success:true,coins:r};
   },
   exportSave() { return JSON.stringify(G.save); },
-  importSave(json) { try{G.save={...DB.defaults(),...JSON.parse(json)};DB.save(G.save);G.updateHUD();return true;}catch{return false;} }
+  importSave(json) {
+    if (typeof json !== 'string' || !json.trim()) return { success: false, error: 'Input must be a non-empty JSON string' };
+    try {
+      const parsed = JSON.parse(json);
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return { success: false, error: 'Parsed data is not a valid save object' };
+      G.save={...DB.defaults(),...parsed};
+      DB.save(G.save); G.updateHUD();
+      return { success: true };
+    } catch(e) {
+      console.error('[GAME_API.importSave] Parse error:', e.message);
+      return { success: false, error: e.message };
+    }
+  }
 };
 
 window.addEventListener('load',()=>G.init());
