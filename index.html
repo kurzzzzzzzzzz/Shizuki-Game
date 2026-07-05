@@ -210,6 +210,17 @@ function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = wind
 resizeCanvas();
 window.addEventListener('resize', resizeCanvas);
 
+// ── SECURITY HELPERS ────────────────────────────────────────────
+function sanitize(str) {
+  if (typeof str !== 'string') return '';
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#x27;');
+}
+
+function sanitizeName(name) {
+  if (typeof name !== 'string') return '';
+  return name.replace(/[<>"'&]/g, '').trim().slice(0, 20);
+}
+
 // ── DB ──────────────────────────────────────────────────────────
 const DB = {
   KEY: 'pq2_save',
@@ -714,7 +725,7 @@ const G = {
   init() {
     this.save=DB.load();
     const p=new URLSearchParams(location.search);
-    if(p.get('discord_id')) { this.save.discordId=p.get('discord_id'); if(!this.save.playerName&&p.get('name')) this.save.playerName=p.get('name'); DB.save(this.save); }
+    if(p.get('discord_id')) { this.save.discordId=sanitizeName(p.get('discord_id')); if(!this.save.playerName&&p.get('name')) this.save.playerName=sanitizeName(p.get('name')); DB.save(this.save); }
     if(this.save.playerName) document.getElementById('inp-name').value=this.save.playerName;
     this.updateHUD();
     this.buildWorldSelect();
@@ -747,7 +758,7 @@ const G = {
   },
 
   startGame() {
-    const n=document.getElementById('inp-name').value.trim()||'HÉROS';
+    const n=sanitizeName(document.getElementById('inp-name').value)||'HÉROS';
     this.save.playerName=n; DB.save(this.save);
     this.showWorldSelect();
   },
@@ -1370,20 +1381,20 @@ const G = {
     const s=this.save;
     const need=xpForLevel(s.level);
     const pct=Math.min(100,(s.xp/need)*100);
-    let h=`<div class="stat-row"><span class="stat-label">PSEUDO</span><span class="stat-val">${s.playerName||'—'}</span></div>
-      <div class="stat-row"><span class="stat-label">NIVEAU</span><span class="stat-val">${s.level}</span></div>
+    let h=`<div class="stat-row"><span class="stat-label">PSEUDO</span><span class="stat-val">${sanitize(s.playerName)||'—'}</span></div>
+      <div class="stat-row"><span class="stat-label">NIVEAU</span><span class="stat-val">${Number(s.level)||1}</span></div>
       <div style="margin:8px 0;">
         <div style="font-size:10px;color:#444;margin-bottom:3px;letter-spacing:1px;">XP : ${s.xp} / ${need}</div>
         <div class="xp-bar-wrap" style="width:100%;"><div class="xp-bar" style="width:${pct}%"></div></div>
       </div>
-      <div class="stat-row"><span class="stat-label">TOTAL COINS GAGNÉS</span><span class="stat-val">○ ${s.totalCoins}</span></div>
-      <div class="stat-row"><span class="stat-label">COINS ACTUELS</span><span class="stat-val">○ ${s.coins}</span></div>
-      <div class="stat-row"><span class="stat-label">ENNEMIS VAINCUS</span><span class="stat-val">${s.totalKills}</span></div>
-      <div class="stat-row"><span class="stat-label">MORTS</span><span class="stat-val">${s.totalDeaths}</span></div>
-      <div class="stat-row"><span class="stat-label">SKINS</span><span class="stat-val">${s.unlockedSkins.length}/${SKINS.length}</span></div>
-      <div class="stat-row"><span class="stat-label">POUVOIRS</span><span class="stat-val">${s.ownedPowers.length}/${POWERS.length}</span></div>`;
+      <div class="stat-row"><span class="stat-label">TOTAL COINS GAGNÉS</span><span class="stat-val">○ ${Number(s.totalCoins)||0}</span></div>
+      <div class="stat-row"><span class="stat-label">COINS ACTUELS</span><span class="stat-val">○ ${Number(s.coins)||0}</span></div>
+      <div class="stat-row"><span class="stat-label">ENNEMIS VAINCUS</span><span class="stat-val">${Number(s.totalKills)||0}</span></div>
+      <div class="stat-row"><span class="stat-label">MORTS</span><span class="stat-val">${Number(s.totalDeaths)||0}</span></div>
+      <div class="stat-row"><span class="stat-label">SKINS</span><span class="stat-val">${Array.isArray(s.unlockedSkins)?s.unlockedSkins.length:0}/${SKINS.length}</span></div>
+      <div class="stat-row"><span class="stat-label">POUVOIRS</span><span class="stat-val">${Array.isArray(s.ownedPowers)?s.ownedPowers.length:0}/${POWERS.length}</span></div>`;
     const sc=Object.entries(s.highScores||{});
-    if(sc.length){ h+='<div style="margin-top:10px;font-size:10px;color:#444;letter-spacing:1px;">HIGH SCORES</div>'; sc.forEach(([k,v])=>{ h+=`<div class="stat-row"><span class="stat-label">${k}</span><span class="stat-val">${v}</span></div>`; }); }
+    if(sc.length){ h+='<div style="margin-top:10px;font-size:10px;color:#444;letter-spacing:1px;">HIGH SCORES</div>'; sc.forEach(([k,v])=>{ h+=`<div class="stat-row"><span class="stat-label">${sanitize(String(k))}</span><span class="stat-val">${Number(v)||0}</span></div>`; }); }
     document.getElementById('profile-content').innerHTML=h;
   },
 
@@ -1399,12 +1410,26 @@ function rectsOverlap(a,b) { return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a
 
 // ── BOT API ────────────────────────────────────────────────────
 window.GAME_API = {
-  setPlayer(id,name,data) { G.save={...DB.defaults(),...data,discordId:id,playerName:name}; DB.save(G.save); G.updateHUD(); document.getElementById('inp-name').value=name; },
+  setPlayer(id,name,data) {
+    if(typeof id!=='string'||typeof name!=='string') return false;
+    const safeId=sanitizeName(id);
+    const safeName=sanitizeName(name);
+    const safeData=(data&&typeof data==='object')?data:{};
+    G.save={...DB.defaults(),...safeData,discordId:safeId,playerName:safeName};
+    G.save.coins=Math.max(0,Math.floor(Number(G.save.coins)||0));
+    G.save.xp=Math.max(0,Math.floor(Number(G.save.xp)||0));
+    G.save.level=Math.max(1,Math.floor(Number(G.save.level)||1));
+    DB.save(G.save); G.updateHUD(); document.getElementById('inp-name').value=safeName;
+  },
   getSave() { return JSON.parse(JSON.stringify(G.save)); },
   getScore() { return G.score; },
   getCoins() { return G.save.coins; },
   getLevel() { return G.save.level; },
-  addCoins(n) { G.gainCoins(n); DB.save(G.save); },
+  addCoins(n) {
+    n=Math.floor(Number(n));
+    if(!Number.isFinite(n)||n<=0||n>10000) return false;
+    G.gainCoins(n); DB.save(G.save); return true;
+  },
   claimDaily() {
     const today=new Date().toDateString();
     if(G.save.lastDaily===today) return {success:false,msg:'Déjà réclamé'};
@@ -1413,7 +1438,29 @@ window.GAME_API = {
     return {success:true,coins:r};
   },
   exportSave() { return JSON.stringify(G.save); },
-  importSave(json) { try{G.save={...DB.defaults(),...JSON.parse(json)};DB.save(G.save);G.updateHUD();return true;}catch{return false;} }
+  importSave(json) {
+    if(typeof json!=='string'||json.length>10000) return false;
+    try{
+      const parsed=JSON.parse(json);
+      if(typeof parsed!=='object'||parsed===null||Array.isArray(parsed)) return false;
+      const merged={...DB.defaults(),...parsed};
+      merged.playerName=sanitizeName(merged.playerName);
+      merged.discordId=typeof merged.discordId==='string'?sanitizeName(merged.discordId):null;
+      merged.coins=Math.max(0,Math.floor(Number(merged.coins)||0));
+      merged.totalCoins=Math.max(0,Math.floor(Number(merged.totalCoins)||0));
+      merged.xp=Math.max(0,Math.floor(Number(merged.xp)||0));
+      merged.level=Math.max(1,Math.floor(Number(merged.level)||1));
+      merged.totalDeaths=Math.max(0,Math.floor(Number(merged.totalDeaths)||0));
+      merged.totalKills=Math.max(0,Math.floor(Number(merged.totalKills)||0));
+      if(!Array.isArray(merged.unlockedWorlds)) merged.unlockedWorlds=[0];
+      if(!Array.isArray(merged.unlockedSkins)) merged.unlockedSkins=['default'];
+      if(!Array.isArray(merged.ownedPowers)) merged.ownedPowers=[];
+      if(!Array.isArray(merged.activePowers)) merged.activePowers=[];
+      if(typeof merged.highScores!=='object'||merged.highScores===null) merged.highScores={};
+      G.save=merged;
+      DB.save(G.save);G.updateHUD();return true;
+    }catch{return false;}
+  }
 };
 
 window.addEventListener('load',()=>G.init());
