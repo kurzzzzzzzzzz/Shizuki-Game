@@ -203,7 +203,19 @@
 //  PIXELQUEST v2 — Noir & Blanc — Niveaux massifs — Difficulté++
 // ================================================================
 
-const canvas = document.getElementById('gameCanvas');
+// ── SHARED UTILITIES ────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+// stat-row markup used by game-over / level-complete / world-complete / profile
+const statRow = (label, val) => `<div class="stat-row"><span class="stat-label">${label}</span><span class="stat-val">${val}</span></div>`;
+// wrap a value into [0,max) — used for looping parallax backgrounds
+const wrap = (v, max) => ((v % max) + max) % max;
+// shared shop-item markup (skins / powers / worlds grids)
+const shopItemClass = (owned, active) => `shop-item${owned?' owned':''}${active?' equipped':''}`;
+const shopFooter = (owned, ownedLabel, price) => owned
+  ? `<div class="item-status">${ownedLabel}</div>`
+  : `<div class="item-price">○ ${price}</div>`;
+
+const canvas = $('gameCanvas');
 const ctx = canvas.getContext('2d');
 
 function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
@@ -444,6 +456,11 @@ function createEnemy(type, x, y) {
 
 // ── DRAW HELPERS ────────────────────────────────────────────────
 function px(x,y,w,h,col) { ctx.fillStyle=col; ctx.fillRect(Math.floor(x),Math.floor(y),w,h); }
+function fillEllipse(x,y,rx,ry,rot=0) { ctx.beginPath(); ctx.ellipse(x,y,rx,ry,rot,0,Math.PI*2); ctx.fill(); }
+function strokeEllipse(x,y,rx,ry,rot=0) { ctx.beginPath(); ctx.ellipse(x,y,rx,ry,rot,0,Math.PI*2); ctx.stroke(); }
+function centerText(txt,x,y) { const prev=ctx.textAlign; ctx.textAlign='center'; ctx.fillText(txt,x,y); ctx.textAlign=prev; }
+// horizontal bar with border showing cur/max (enemy & boss HP bars)
+function drawBar(x,y,w,h,ratio,bgCol,fgCol) { ctx.fillStyle=bgCol; ctx.fillRect(x,y,w,h); ctx.fillStyle=fgCol; ctx.fillRect(x,y,w*ratio,h); }
 
 function drawPlayer(p, skin) {
   const x=Math.floor(p.x), y=Math.floor(p.y);
@@ -482,7 +499,7 @@ function drawPlayer(p, skin) {
   if(p.shieldActive) {
     ctx.strokeStyle='rgba(255,255,255,0.6)';
     ctx.lineWidth=2;
-    ctx.beginPath(); ctx.ellipse(0,0,20,28,0,0,Math.PI*2); ctx.stroke();
+    strokeEllipse(0,0,20,28,0);
   }
   ctx.restore();
 }
@@ -497,9 +514,9 @@ function drawEnemy(e) {
     case 'slime': {
       const w=Math.sin(t)*3;
       ctx.fillStyle='#1a6b3a';
-      ctx.beginPath(); ctx.ellipse(w,6,17+Math.abs(w),11-Math.abs(w)/2,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(w,6,17+Math.abs(w),11-Math.abs(w)/2,0);
       ctx.fillStyle='#27ae60';
-      ctx.beginPath(); ctx.ellipse(w,4,13,8,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(w,4,13,8,0);
       ctx.fillStyle='#fff'; ctx.fillRect(-7,-1,5,5); ctx.fillRect(2,-1,5,5);
       ctx.fillStyle='#000'; ctx.fillRect(-6,0,3,3); ctx.fillRect(3,0,3,3);
       break; }
@@ -508,7 +525,7 @@ function drawEnemy(e) {
       ctx.fillStyle=e.type==='lava_bat'?'#7b1c00':'#4a235a';
       if(flap){ctx.fillRect(-24,-10,18,10);ctx.fillRect(6,-10,18,10);}
       else{ctx.fillRect(-24,-2,18,8);ctx.fillRect(6,-2,18,8);}
-      ctx.beginPath(); ctx.ellipse(0,2,11,9,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(0,2,11,9,0);
       ctx.fillStyle=e.type==='lava_bat'?'#e74c3c':'#cd6155';
       ctx.fillRect(-5,-4,3,3); ctx.fillRect(2,-4,3,3);
       ctx.fillStyle='#fff'; ctx.fillRect(-3,8,2,5); ctx.fillRect(1,8,2,5);
@@ -519,16 +536,16 @@ function drawEnemy(e) {
         ctx.fillRect(-18+i*12,-6+Math.sin(t+i)*4,3,14);
         ctx.fillRect(-18+i*12+6,-6+Math.sin(t+i+2)*4,3,14);
       }
-      ctx.beginPath(); ctx.ellipse(0,0,12,10,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(0,0,12,10,0);
       ctx.fillStyle='#c0392b';
       for(let i=-2;i<=2;i++) {ctx.fillRect(i*4-1,-2,2,2);}
       break; }
     case 'fire_sprite': {
       ctx.fillStyle='#922b21';
-      ctx.beginPath(); ctx.ellipse(0,2,13,16,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(0,2,13,16,0);
       for(let i=-1;i<=1;i++) {
         ctx.fillStyle=`rgba(255,${60+i*50},0,0.85)`;
-        ctx.beginPath(); ctx.ellipse(i*7,-12+Math.sin(t+i*1.2)*4,4,9,i*0.4,0,Math.PI*2); ctx.fill();
+        fillEllipse(i*7,-12+Math.sin(t+i*1.2)*4,4,9,i*0.4);
       }
       ctx.fillStyle='#f5c400'; ctx.fillRect(-5,-4,10,7);
       ctx.fillStyle='#000'; ctx.fillRect(-4,-3,4,2); ctx.fillRect(1,-3,4,2);
@@ -545,7 +562,7 @@ function drawEnemy(e) {
       const sw=Math.sin(t*1.5)*7;
       ctx.fillStyle='#1a5276';
       ctx.fillRect(-20,sw,40,8);
-      ctx.beginPath(); ctx.ellipse(0,4,11,14,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(0,4,11,14,0);
       ctx.fillStyle='#d4ac0d'; ctx.fillRect(-3,-4,6,7);
       ctx.fillStyle='#ecf0f1'; ctx.fillRect(-6,-8,4,4); ctx.fillRect(2,-8,4,4);
       ctx.fillStyle='#d4ac0d'; ctx.fillRect(-14,12,8,3); ctx.fillRect(6,12,8,3);
@@ -563,7 +580,7 @@ function drawEnemy(e) {
       const ph=Math.sin(t*0.9);
       ctx.globalAlpha=0.55+ph*0.35;
       ctx.fillStyle='#5b2c6f';
-      ctx.beginPath(); ctx.ellipse(0,-4,16,20,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(0,-4,16,20,0);
       ctx.fillRect(-16,10,32,8+Math.abs(ph)*5);
       ctx.fillStyle='#ecf0f1'; ctx.fillRect(-7,-10,5,5); ctx.fillRect(3,-10,5,5);
       ctx.fillStyle='#e74c3c'; ctx.fillRect(-4,-2,8,2);
@@ -575,18 +592,17 @@ function drawEnemy(e) {
       if(e.phaseTimer>180){e.phaseTimer=0;e.phaseMode=(e.phaseMode+1)%2;}
       ctx.globalAlpha= e.phaseMode===1 ? 0.25+Math.abs(ph)*0.3 : 0.7+ph*0.2;
       ctx.fillStyle='#1f618d';
-      ctx.beginPath(); ctx.ellipse(0,-6,18,24,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(0,-6,18,24,0);
       ctx.fillRect(-18,12,36,10+Math.abs(ph)*6);
       // Glow eyes
-      ctx.fillStyle='#85c1e9'; ctx.beginPath(); ctx.ellipse(-7,-8,4,5,0,0,Math.PI*2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(7,-8,4,5,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='#85c1e9'; fillEllipse(-7,-8,4,5,0);
+      fillEllipse(7,-8,4,5,0);
       ctx.globalAlpha=1;
       break; }
   }
   // HP bar (non-boss, hp>1)
   if(!e.isBoss&&e.maxHp>1) {
-    ctx.fillStyle='#222'; ctx.fillRect(-e.w/2,-e.h/2-9,e.w,5);
-    ctx.fillStyle='#fff'; ctx.fillRect(-e.w/2,-e.h/2-9,e.w*(e.hp/e.maxHp),5);
+    drawBar(-e.w/2,-e.h/2-9,e.w,5,e.hp/e.maxHp,'#222','#fff');
   }
   ctx.restore();
 }
@@ -599,25 +615,25 @@ function drawBoss(e) {
     case 'boss_slime': {
       const bw=Math.sin(t)*5;
       ctx.fillStyle='#0b4619';
-      ctx.beginPath(); ctx.ellipse(bw,12,42+Math.abs(bw),34-Math.abs(bw)/2,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(bw,12,42+Math.abs(bw),34-Math.abs(bw)/2,0);
       ctx.fillStyle='#1d6a38';
-      ctx.beginPath(); ctx.ellipse(bw,7,33,26,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(bw,7,33,26,0);
       // Crown
       ctx.fillStyle='#888';
       for(let i=-1;i<=1;i++) ctx.fillRect(i*13-5,-36+Math.abs(i)*6,10,16);
       ctx.fillRect(-17,-28,34,12);
       // Eyes
       ctx.fillStyle='#90ee90';
-      ctx.beginPath(); ctx.ellipse(-14,-4,8,9,0,0,Math.PI*2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(14,-4,8,9,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(-14,-4,8,9,0);
+      fillEllipse(14,-4,8,9,0);
       ctx.fillStyle='#000';
-      ctx.beginPath(); ctx.ellipse(-14,-4,4,5,0,0,Math.PI*2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(14,-4,4,5,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(-14,-4,4,5,0);
+      fillEllipse(14,-4,4,5,0);
       ctx.fillStyle='#c0392b';
       ctx.beginPath(); ctx.arc(0,12,15,0,Math.PI); ctx.fill();
       for(let i=-1;i<=1;i++) ctx.fillRect(i*10-3,22,6,9);
       // Stomp aura when attacking
-      if(e.attacking){ ctx.strokeStyle='rgba(30,200,80,0.4)'; ctx.lineWidth=4; ctx.beginPath(); ctx.ellipse(0,20,50,10,0,0,Math.PI*2); ctx.stroke(); }
+      if(e.attacking){ ctx.strokeStyle='rgba(30,200,80,0.4)'; ctx.lineWidth=4; strokeEllipse(0,20,50,10,0); }
       break; }
     case 'boss_dragon': {
       const ang=Math.sin(t)*0.12;
@@ -625,26 +641,26 @@ function drawBoss(e) {
       ctx.strokeStyle='#6e1a0b'; ctx.lineWidth=14;
       ctx.beginPath(); ctx.moveTo(-60,25); ctx.quadraticCurveTo(-85+Math.sin(t)*12,0,-100,35); ctx.stroke();
       ctx.fillStyle='#a93226';
-      ctx.beginPath(); ctx.ellipse(0,8,38,28,ang,0,Math.PI*2); ctx.fill();
+      fillEllipse(0,8,38,28,ang);
       // Wings
       ctx.fillStyle='rgba(100,20,10,0.75)';
       ctx.beginPath(); ctx.moveTo(-12,-18); ctx.lineTo(-60,-62+Math.sin(t)*10); ctx.lineTo(-36,-4); ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.moveTo(12,-18); ctx.lineTo(60,-62+Math.sin(t)*10); ctx.lineTo(36,-4); ctx.closePath(); ctx.fill();
       // Head
       ctx.fillStyle='#a93226';
-      ctx.beginPath(); ctx.ellipse(36,-12,22,18,0.3,0,Math.PI*2); ctx.fill();
+      fillEllipse(36,-12,22,18,0.3);
       ctx.fillStyle='#cd5a4a';
-      ctx.beginPath(); ctx.ellipse(54,-10,14,9,0.2,0,Math.PI*2); ctx.fill();
+      fillEllipse(54,-10,14,9,0.2);
       // Eye
-      ctx.fillStyle='#f5c400'; ctx.beginPath(); ctx.ellipse(30,-18,7,7,0,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle='#000'; ctx.beginPath(); ctx.ellipse(32,-18,3,4,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='#f5c400'; fillEllipse(30,-18,7,7,0);
+      ctx.fillStyle='#000'; fillEllipse(32,-18,3,4,0);
       // Spines
       for(let i=0;i<5;i++) { ctx.fillStyle='#7b1c00'; ctx.fillRect(-20+i*10,-18-i%2*8,5,12); }
       // Fire breath
       if(e.attacking) {
         for(let i=0;i<7;i++) {
           ctx.fillStyle=`rgba(255,${50+i*28},0,${0.9-i*0.12})`;
-          ctx.beginPath(); ctx.ellipse(68+i*18,-10+Math.sin(t*2+i)*6,12-i,7-i*0.6,0,0,Math.PI*2); ctx.fill();
+          fillEllipse(68+i*18,-10+Math.sin(t*2+i)*6,12-i,7-i*0.6,0);
         }
       }
       break; }
@@ -672,17 +688,17 @@ function drawBoss(e) {
       ctx.fillRect(-54,-38+ay,18,48); ctx.fillRect(36,-38-ay,18,48);
       // Fists
       ctx.fillStyle='#111';
-      ctx.beginPath(); ctx.ellipse(-45,12+ay,14,14,0,0,Math.PI*2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(45,12-ay,14,14,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(-45,12+ay,14,14,0);
+      fillEllipse(45,12-ay,14,14,0);
       // Shock rings on fists
       if(e.attacking) {
         ctx.strokeStyle=`rgba(100,180,255,0.8)`; ctx.lineWidth=2;
-        ctx.beginPath(); ctx.ellipse(-45,12+ay,22,22,0,0,Math.PI*2); ctx.stroke();
-        ctx.beginPath(); ctx.ellipse(45,12-ay,22,22,0,0,Math.PI*2); ctx.stroke();
+        strokeEllipse(-45,12+ay,22,22,0);
+        strokeEllipse(45,12-ay,22,22,0);
       }
       // Belly core
       ctx.fillStyle=`rgba(80,160,255,${0.25+Math.abs(pulse)*0.35})`;
-      ctx.beginPath(); ctx.ellipse(0,16,18,22,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(0,16,18,22,0);
       break; }
   }
   ctx.restore();
@@ -691,9 +707,8 @@ function drawBoss(e) {
   const bx2=e.x-10, bary=e.y-26;
   ctx.fillStyle='rgba(0,0,0,0.8)'; ctx.fillRect(bx2,bary,barW,barH);
   ctx.fillStyle='#fff'; ctx.fillRect(bx2+1,bary+1,(barW-2)*(e.hp/e.maxHp),barH-2);
-  ctx.fillStyle='#000'; ctx.font='bold 8px Courier New'; ctx.textAlign='center';
-  ctx.fillText(`${e.hp}/${e.maxHp}`,bx2+barW/2,bary+9);
-  ctx.textAlign='left';
+  ctx.fillStyle='#000'; ctx.font='bold 8px Courier New';
+  centerText(`${e.hp}/${e.maxHp}`,bx2+barW/2,bary+9);
 }
 
 // ── GAME ENGINE ─────────────────────────────────────────────────
@@ -715,7 +730,7 @@ const G = {
     this.save=DB.load();
     const p=new URLSearchParams(location.search);
     if(p.get('discord_id')) { this.save.discordId=p.get('discord_id'); if(!this.save.playerName&&p.get('name')) this.save.playerName=p.get('name'); DB.save(this.save); }
-    if(this.save.playerName) document.getElementById('inp-name').value=this.save.playerName;
+    if(this.save.playerName) $('inp-name').value=this.save.playerName;
     this.updateHUD();
     this.buildWorldSelect();
     this.buildShop();
@@ -724,7 +739,7 @@ const G = {
     document.addEventListener('keydown',e=>{ this.keys[e.code]=true; this.onKeyDown(e); });
     document.addEventListener('keyup',e=>{ this.keys[e.code]=false; });
     this.setupMobile();
-    if(p.get('autostart')==='1') { document.getElementById('inp-name').value=p.get('name')||'Héros'; setTimeout(()=>this.startGame(),400); }
+    if(p.get('autostart')==='1') { $('inp-name').value=p.get('name')||'Héros'; setTimeout(()=>this.startGame(),400); }
   },
 
   setupMobile() {
@@ -739,7 +754,7 @@ const G = {
       <button class="btn" style="width:50px;height:50px;padding:0;font-size:20px;" id="mj">↑</button>
     </div>`;
     document.body.appendChild(d);
-    const sk=(id,code,dn)=>{ document.getElementById(id).addEventListener(dn?'touchstart':'touchend',e=>{e.preventDefault();this.keys[code]=dn;if(dn&&(code==='Space'||code==='KeyE'))this.onKeyDown({code});},{passive:false}); };
+    const sk=(id,code,dn)=>{ $(id).addEventListener(dn?'touchstart':'touchend',e=>{e.preventDefault();this.keys[code]=dn;if(dn&&(code==='Space'||code==='KeyE'))this.onKeyDown({code});},{passive:false}); };
     sk('ml','ArrowLeft',true);sk('ml','ArrowLeft',false);
     sk('mr','ArrowRight',true);sk('mr','ArrowRight',false);
     sk('mj','Space',true);sk('mj','Space',false);
@@ -747,7 +762,7 @@ const G = {
   },
 
   startGame() {
-    const n=document.getElementById('inp-name').value.trim()||'HÉROS';
+    const n=$('inp-name').value.trim()||'HÉROS';
     this.save.playerName=n; DB.save(this.save);
     this.showWorldSelect();
   },
@@ -755,7 +770,7 @@ const G = {
   showWorldSelect() { this.buildWorldSelect(); this.showScreen('s-world'); },
 
   buildWorldSelect() {
-    const g=document.getElementById('world-select-grid'); g.innerHTML='';
+    const g=$('world-select-grid'); g.innerHTML='';
     WORLDS.forEach((w,i)=>{
       const locked=!this.save.unlockedWorlds.includes(i);
       const d=document.createElement('div');
@@ -784,9 +799,9 @@ const G = {
     this.invincible=0; this.combo=0;
     this.skin=SKINS.find(s=>s.id===this.save.activeSkin)||SKINS[0];
     particles.length=0; projectiles.length=0;
-    document.getElementById('hud-world').textContent=ldef.id;
+    $('hud-world').textContent=ldef.id;
     this.updateHUD();
-    document.getElementById('screen').classList.add('hidden');
+    $('screen').classList.add('hidden');
   },
 
   restartLevel() {
@@ -810,13 +825,13 @@ const G = {
     else if(this.state==='paused') this.resumeGame();
   },
 
-  resumeGame() { if(this.state==='paused'){ this.state='playing'; document.getElementById('screen').classList.add('hidden'); } },
+  resumeGame() { if(this.state==='paused'){ this.state='playing'; $('screen').classList.add('hidden'); } },
 
   showScreen(id) {
-    const ov=document.getElementById('screen');
+    const ov=$('screen');
     ov.classList.remove('hidden');
     ov.querySelectorAll('.screen-box').forEach(b=>b.style.display='none');
-    const t=document.getElementById(id);
+    const t=$(id);
     if(t) t.style.display='block';
     if(id==='s-profile') this.renderProfile();
     if(id==='s-shop') this.buildShop();
@@ -1039,11 +1054,11 @@ const G = {
     setTimeout(()=>{
       this.state='gameover';
       this.showScreen('s-gameover');
-      document.getElementById('go-stats').innerHTML=`
-        <div class="stat-row"><span class="stat-label">SCORE</span><span class="stat-val">${this.score}</span></div>
-        <div class="stat-row"><span class="stat-label">COINS RÉCOLTÉS</span><span class="stat-val">○ ${this.sessionCoins}</span></div>
-        <div class="stat-row"><span class="stat-label">TEMPS RESTANT</span><span class="stat-val">${this.timeLeft}s</span></div>
-        <div class="stat-row"><span class="stat-label">VIES RESTANTES</span><span class="stat-val">${Math.max(0,this.lives-1)}</span></div>`;
+      $('go-stats').innerHTML=
+        statRow('SCORE', this.score)
+        + statRow('COINS RÉCOLTÉS', `○ ${this.sessionCoins}`)
+        + statRow('TEMPS RESTANT', `${this.timeLeft}s`)
+        + statRow('VIES RESTANTES', Math.max(0,this.lives-1));
     },700);
   },
 
@@ -1060,11 +1075,11 @@ const G = {
     if(!this.save.highScores[key]||this.score>this.save.highScores[key]) this.save.highScores[key]=this.score;
     DB.save(this.save);
     this.showScreen('s-levelcomplete');
-    document.getElementById('lc-stats').innerHTML=`
-      <div class="stat-row"><span class="stat-label">SCORE</span><span class="stat-val">${this.score}</span></div>
-      <div class="stat-row"><span class="stat-label">COINS GAGNÉS</span><span class="stat-val">○ ${this.sessionCoins}</span></div>
-      <div class="stat-row"><span class="stat-label">BONUS TEMPS</span><span class="stat-val">+${tBonus}pts</span></div>
-      <div class="stat-row"><span class="stat-label">XP GAGNÉE</span><span class="stat-val">+${this.sessionXP}</span></div>`;
+    $('lc-stats').innerHTML=
+      statRow('SCORE', this.score)
+      + statRow('COINS GAGNÉS', `○ ${this.sessionCoins}`)
+      + statRow('BONUS TEMPS', `+${tBonus}pts`)
+      + statRow('XP GAGNÉE', `+${this.sessionXP}`);
   },
 
   showWorldComplete() {
@@ -1078,13 +1093,13 @@ const G = {
     }
     DB.save(this.save);
     this.showScreen('s-worldcomplete');
-    document.getElementById('wc-stats').innerHTML=`
-      <div class="stat-row"><span class="stat-label">MONDE</span><span class="stat-val">${world.icon} ${world.name}</span></div>
-      <div class="stat-row"><span class="stat-label">BONUS COMPLÉTION</span><span class="stat-val">○ ${bonus}</span></div>
-      <div class="stat-row"><span class="stat-label">TOTAL COINS</span><span class="stat-val">○ ${this.save.coins}</span></div>`;
+    $('wc-stats').innerHTML=
+      statRow('MONDE', `${world.icon} ${world.name}`)
+      + statRow('BONUS COMPLÉTION', `○ ${bonus}`)
+      + statRow('TOTAL COINS', `○ ${this.save.coins}`);
   },
 
-  gainCoins(n) { n=Math.floor(n); this.save.coins+=n; this.save.totalCoins+=n; this.sessionCoins+=n; document.getElementById('hud-coins').textContent=this.save.coins; },
+  gainCoins(n) { n=Math.floor(n); this.save.coins+=n; this.save.totalCoins+=n; this.sessionCoins+=n; $('hud-coins').textContent=this.save.coins; },
   gainXP(n) {
     this.save.xp+=n; this.sessionXP+=n;
     while(this.save.xp>=xpForLevel(this.save.level)){ this.save.xp-=xpForLevel(this.save.level); this.save.level++; this.notif(`NIVEAU ${this.save.level} !`); }
@@ -1092,16 +1107,16 @@ const G = {
 
   updateHUD() {
     const s=this.save;
-    document.getElementById('hud-name').textContent=s.playerName||'—';
-    document.getElementById('hud-level').textContent=s.level;
-    document.getElementById('hud-coins').textContent=s.coins;
-    document.getElementById('hud-score').textContent=this.score;
+    $('hud-name').textContent=s.playerName||'—';
+    $('hud-level').textContent=s.level;
+    $('hud-coins').textContent=s.coins;
+    $('hud-score').textContent=this.score;
     const need=xpForLevel(s.level);
-    document.getElementById('hud-xp-bar').style.width=Math.min(100,(s.xp/need)*100)+'%';
-    document.getElementById('hud-xp-text').textContent=`${s.xp}/${need}`;
-    const ld=document.getElementById('lives-icons'); ld.innerHTML='';
+    $('hud-xp-bar').style.width=Math.min(100,(s.xp/need)*100)+'%';
+    $('hud-xp-text').textContent=`${s.xp}/${need}`;
+    const ld=$('lives-icons'); ld.innerHTML='';
     for(let i=0;i<3;i++){ const d=document.createElement('div'); d.className='life-icon'+(i>=this.lives?' empty':''); ld.appendChild(d); }
-    const pw=document.getElementById('hud-powers'); pw.innerHTML='';
+    const pw=$('hud-powers'); pw.innerHTML='';
     (s.activePowers||[]).forEach(pid=>{ const po=POWERS.find(p=>p.id===pid); if(po){ const d=document.createElement('div'); d.className='power-icon active'; d.textContent=po.icon; d.title=po.name; pw.appendChild(d); }});
   },
 
@@ -1161,9 +1176,9 @@ const G = {
       if(c.collected) return;
       const by=Math.sin(c.anim)*4;
       ctx.fillStyle='rgba(255,255,255,0.88)';
-      ctx.beginPath(); ctx.ellipse(c.x,c.y+by,7,9,0,0,Math.PI*2); ctx.fill();
+      fillEllipse(c.x,c.y+by,7,9,0);
       ctx.fillStyle='rgba(200,200,200,0.5)';
-      ctx.beginPath(); ctx.ellipse(c.x-2,c.y+by-2,3,4,-0.3,0,Math.PI*2); ctx.fill();
+      fillEllipse(c.x-2,c.y+by-2,3,4,-0.3);
       ctx.strokeStyle='rgba(120,120,120,0.6)'; ctx.lineWidth=1; ctx.stroke();
     });
 
@@ -1174,12 +1189,11 @@ const G = {
       const fc=Math.floor(Date.now()/300)%2;
       ctx.fillStyle=fc?'#fff':'#888';
       ctx.fillRect(lv.flagX+3,lv.flagY-44,20,12);
-      ctx.fillStyle='#444'; ctx.font='9px Courier New'; ctx.textAlign='center';
-      ctx.fillText('EXIT',lv.flagX+1,lv.flagY+22);
-      ctx.textAlign='left';
+      ctx.fillStyle='#444'; ctx.font='9px Courier New';
+      centerText('EXIT',lv.flagX+1,lv.flagY+22);
     } else if(lv.level.isBoss) {
-      ctx.fillStyle='rgba(255,255,255,0.2)'; ctx.font='11px Courier New'; ctx.textAlign='center';
-      ctx.fillText('VAINCS LE BOSS !',lv.width/2,80); ctx.textAlign='left';
+      ctx.fillStyle='rgba(255,255,255,0.2)'; ctx.font='11px Courier New';
+      centerText('VAINCS LE BOSS !',lv.width/2,80);
     }
 
     // ── Enemies ──
@@ -1193,7 +1207,7 @@ const G = {
     // ── Projectiles ──
     projectiles.forEach(pr=>{
       ctx.fillStyle=pr.isPlayer?'#fff':'#aaa';
-      ctx.beginPath(); ctx.ellipse(pr.x,pr.y,7,5,Math.atan2(pr.vy,pr.vx),0,Math.PI*2); ctx.fill();
+      fillEllipse(pr.x,pr.y,7,5,Math.atan2(pr.vy,pr.vx));
       if(pr.isPlayer){ ctx.strokeStyle='rgba(200,200,200,0.5)'; ctx.lineWidth=1; ctx.stroke(); }
     });
 
@@ -1213,13 +1227,11 @@ const G = {
     const timerCol=this.timeLeft<30?'#fff':'#666';
     ctx.fillStyle='rgba(0,0,0,0.6)'; ctx.fillRect(W2/2-55,46,110,20);
     ctx.fillStyle=timerCol; ctx.font=(this.timeLeft<10?'bold ':'')+`13px Courier New`;
-    ctx.textAlign='center';
-    ctx.fillText(`⏱ ${this.timeLeft}s`,W2/2,60);
+    centerText(`⏱ ${this.timeLeft}s`,W2/2,60);
     if(this.combo>1) {
       ctx.fillStyle='#fff'; ctx.font=`bold ${13+Math.min(this.combo,8)}px Courier New`;
-      ctx.fillText(`×${this.combo} COMBO`,W2/2,80);
+      centerText(`×${this.combo} COMBO`,W2/2,80);
     }
-    ctx.textAlign='left';
     // Player HP hearts
     for(let i=0;i<(p?p.maxHp:3);i++){
       ctx.fillStyle=i<(p?p.hp:0)?'#fff':'#222';
@@ -1230,7 +1242,7 @@ const G = {
     const boss=lv.enemies.find(e=>e.isBoss&&!e.dead);
     if(boss&&boss.hp<boss.maxHp*0.5) {
       const fl=Math.floor(Date.now()/400)%2;
-      if(fl){ ctx.fillStyle='rgba(255,255,255,0.7)'; ctx.font='bold 11px Courier New'; ctx.textAlign='center'; ctx.fillText('⚠ RAGE MODE ⚠',W2/2,H-24); ctx.textAlign='left'; }
+      if(fl){ ctx.fillStyle='rgba(255,255,255,0.7)'; ctx.font='bold 11px Courier New'; centerText('⚠ RAGE MODE ⚠',W2/2,H-24); }
     }
   },
 
@@ -1239,7 +1251,7 @@ const G = {
     if(world.id===2) {
       // Stars + lightning in sky world
       for(let i=0;i<80;i++) {
-        const sx=((i*197-cx*0.08)%W2+W2)%W2;
+        const sx=wrap(i*197-cx*0.08, W2);
         const sy=(i*113)%(H*0.8);
         const br=Math.sin(t*2+i)>0.7;
         ctx.fillStyle=br?'rgba(100,160,255,0.8)':'rgba(255,255,255,0.2)';
@@ -1264,14 +1276,14 @@ const G = {
     } else {
       // Distant star field
       for(let i=0;i<50;i++) {
-        const sx=((i*211-cx*0.05)%W2+W2)%W2;
+        const sx=wrap(i*211-cx*0.05, W2);
         const sy=(i*79)%(H*0.7);
         ctx.fillStyle=`rgba(255,255,255,${0.1+i%4*0.07})`;
         ctx.fillRect(sx,sy,i%5===0?2:1,i%5===0?2:1);
       }
       // Distant trees (world 0)
       for(let i=0;i<12;i++) {
-        const tx=((i*280-cx*0.15)%W2+W2)%W2;
+        const tx=wrap(i*280-cx*0.15, W2);
         ctx.fillStyle='rgba(15,40,15,0.8)';
         ctx.fillRect(tx,H*0.55,18,H*0.45);
         ctx.beginPath(); ctx.moveTo(tx-12,H*0.55); ctx.lineTo(tx+9,H*0.25); ctx.lineTo(tx+30,H*0.55); ctx.fill();
@@ -1290,8 +1302,8 @@ const G = {
     for(let y=0;y<H;y+=4){ ctx.fillStyle='rgba(255,255,255,0.012)'; ctx.fillRect(0,y,W2,2); }
     // Drifting particles
     for(let i=0;i<30;i++) {
-      const x=((i*313+t*12)%W2+W2)%W2;
-      const y=((i*179+t*8)%H+H)%H;
+      const x=wrap(i*313+t*12, W2);
+      const y=wrap(i*179+t*8, H);
       ctx.fillStyle=`rgba(255,255,255,${0.06+Math.sin(t+i)*0.04})`;
       ctx.fillRect(x,y,2,2);
     }
@@ -1300,13 +1312,13 @@ const G = {
   // ── SHOP ───────────────────────────────────────────────────────
   buildShop() {
     const s=this.save;
-    document.getElementById('shop-coins').textContent=s.coins;
-    const sg=document.getElementById('skin-grid'); sg.innerHTML='';
+    $('shop-coins').textContent=s.coins;
+    const sg=$('skin-grid'); sg.innerHTML='';
     SKINS.forEach(sk=>{
       const owned=s.unlockedSkins.includes(sk.id);
       const active=s.activeSkin===sk.id;
       const item=document.createElement('div');
-      item.className=`shop-item${owned?' owned':''}${active?' equipped':''}`;
+      item.className=shopItemClass(owned,active);
       const c2=document.createElement('canvas'); c2.width=40; c2.height=40;
       c2.style.cssText='width:40px;height:40px;display:block;margin:0 auto 5px;image-rendering:pixelated;background:#0a0a0a;';
       const x=c2.getContext('2d');
@@ -1316,8 +1328,7 @@ const G = {
       x.fillStyle='#111'; x.fillRect(14,18,4,3); x.fillRect(22,18,4,3);
       item.appendChild(c2);
       item.innerHTML+=`<div class="item-name">${sk.name}</div>`;
-      if(owned) item.innerHTML+=`<div class="item-status">${active?'[ÉQUIPÉ]':'[POSSÉDÉ]'}</div>`;
-      else item.innerHTML+=`<div class="item-price">○ ${sk.price}</div>`;
+      item.innerHTML+=shopFooter(owned, active?'[ÉQUIPÉ]':'[POSSÉDÉ]', sk.price);
       item.onclick=()=>{
         if(owned){ s.activeSkin=sk.id; this.skin=sk; DB.save(s); this.buildShop(); this.notif('SKIN ÉQUIPÉ'); }
         else if(s.coins>=sk.price){ s.coins-=sk.price; s.unlockedSkins.push(sk.id); s.activeSkin=sk.id; this.skin=sk; DB.save(s); this.buildShop(); this.notif('SKIN ACHETÉ'); }
@@ -1325,15 +1336,14 @@ const G = {
       };
       sg.appendChild(item);
     });
-    const pg=document.getElementById('power-grid'); pg.innerHTML='';
+    const pg=$('power-grid'); pg.innerHTML='';
     POWERS.forEach(pw=>{
       const owned=s.ownedPowers.includes(pw.id);
       const active=s.activePowers.includes(pw.id);
       const item=document.createElement('div');
-      item.className=`shop-item${owned?' owned':''}${active?' equipped':''}`;
+      item.className=shopItemClass(owned,active);
       item.innerHTML=`<div style="font-size:22px;margin-bottom:4px;">${pw.icon}</div><div class="item-name">${pw.name}</div><div style="font-size:9px;color:#555;margin:2px 0;">${pw.desc}</div>`;
-      if(owned) item.innerHTML+=`<div class="item-status">${active?'[ACTIF]':'[INACTIF]'}</div>`;
-      else item.innerHTML+=`<div class="item-price">○ ${pw.price}</div>`;
+      item.innerHTML+=shopFooter(owned, active?'[ACTIF]':'[INACTIF]', pw.price);
       item.onclick=()=>{
         if(owned){
           if(active) s.activePowers=s.activePowers.filter(x=>x!==pw.id);
@@ -1344,15 +1354,14 @@ const G = {
       };
       pg.appendChild(item);
     });
-    const wg=document.getElementById('world-grid'); wg.innerHTML='';
+    const wg=$('world-grid'); wg.innerHTML='';
     WORLDS.forEach((w,i)=>{
       if(i===0) return;
       const owned=s.unlockedWorlds.includes(i);
       const item=document.createElement('div');
-      item.className=`shop-item${owned?' owned':''}`;
+      item.className=shopItemClass(owned,false);
       item.innerHTML=`<div style="font-size:24px;margin-bottom:4px;">${w.icon}</div><div class="item-name">MONDE ${i+1}</div><div style="font-size:9px;color:#555;margin:2px 0;">${w.name}</div>`;
-      if(owned) item.innerHTML+=`<div class="item-status">[DÉBLOQUÉ]</div>`;
-      else item.innerHTML+=`<div class="item-price">○ ${w.unlockCost}</div>`;
+      item.innerHTML+=shopFooter(owned, '[DÉBLOQUÉ]', w.unlockCost);
       item.onclick=()=>{
         if(!owned){ if(s.coins>=w.unlockCost){ s.coins-=w.unlockCost; s.unlockedWorlds.push(i); DB.save(s); this.buildShop(); this.notif(`MONDE ${i+1} DÉBLOQUÉ`); } else this.notif('COINS INSUFFISANTS'); }
       };
@@ -1363,28 +1372,28 @@ const G = {
   shopTab(name) {
     document.querySelectorAll('.tab').forEach((t,i)=>{ const tabs=['skins','powers','worlds']; t.classList.toggle('active',tabs[i]===name); });
     document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
-    document.getElementById(`shop-${name}`).classList.add('active');
+    $(`shop-${name}`).classList.add('active');
   },
 
   renderProfile() {
     const s=this.save;
     const need=xpForLevel(s.level);
     const pct=Math.min(100,(s.xp/need)*100);
-    let h=`<div class="stat-row"><span class="stat-label">PSEUDO</span><span class="stat-val">${s.playerName||'—'}</span></div>
-      <div class="stat-row"><span class="stat-label">NIVEAU</span><span class="stat-val">${s.level}</span></div>
-      <div style="margin:8px 0;">
+    let h=statRow('PSEUDO', s.playerName||'—')
+      + statRow('NIVEAU', s.level)
+      + `<div style="margin:8px 0;">
         <div style="font-size:10px;color:#444;margin-bottom:3px;letter-spacing:1px;">XP : ${s.xp} / ${need}</div>
         <div class="xp-bar-wrap" style="width:100%;"><div class="xp-bar" style="width:${pct}%"></div></div>
-      </div>
-      <div class="stat-row"><span class="stat-label">TOTAL COINS GAGNÉS</span><span class="stat-val">○ ${s.totalCoins}</span></div>
-      <div class="stat-row"><span class="stat-label">COINS ACTUELS</span><span class="stat-val">○ ${s.coins}</span></div>
-      <div class="stat-row"><span class="stat-label">ENNEMIS VAINCUS</span><span class="stat-val">${s.totalKills}</span></div>
-      <div class="stat-row"><span class="stat-label">MORTS</span><span class="stat-val">${s.totalDeaths}</span></div>
-      <div class="stat-row"><span class="stat-label">SKINS</span><span class="stat-val">${s.unlockedSkins.length}/${SKINS.length}</span></div>
-      <div class="stat-row"><span class="stat-label">POUVOIRS</span><span class="stat-val">${s.ownedPowers.length}/${POWERS.length}</span></div>`;
+      </div>`
+      + statRow('TOTAL COINS GAGNÉS', `○ ${s.totalCoins}`)
+      + statRow('COINS ACTUELS', `○ ${s.coins}`)
+      + statRow('ENNEMIS VAINCUS', s.totalKills)
+      + statRow('MORTS', s.totalDeaths)
+      + statRow('SKINS', `${s.unlockedSkins.length}/${SKINS.length}`)
+      + statRow('POUVOIRS', `${s.ownedPowers.length}/${POWERS.length}`);
     const sc=Object.entries(s.highScores||{});
-    if(sc.length){ h+='<div style="margin-top:10px;font-size:10px;color:#444;letter-spacing:1px;">HIGH SCORES</div>'; sc.forEach(([k,v])=>{ h+=`<div class="stat-row"><span class="stat-label">${k}</span><span class="stat-val">${v}</span></div>`; }); }
-    document.getElementById('profile-content').innerHTML=h;
+    if(sc.length){ h+='<div style="margin-top:10px;font-size:10px;color:#444;letter-spacing:1px;">HIGH SCORES</div>'; sc.forEach(([k,v])=>{ h+=statRow(k,v); }); }
+    $('profile-content').innerHTML=h;
   },
 
   notif(msg) {
@@ -1399,7 +1408,7 @@ function rectsOverlap(a,b) { return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a
 
 // ── BOT API ────────────────────────────────────────────────────
 window.GAME_API = {
-  setPlayer(id,name,data) { G.save={...DB.defaults(),...data,discordId:id,playerName:name}; DB.save(G.save); G.updateHUD(); document.getElementById('inp-name').value=name; },
+  setPlayer(id,name,data) { G.save={...DB.defaults(),...data,discordId:id,playerName:name}; DB.save(G.save); G.updateHUD(); $('inp-name').value=name; },
   getSave() { return JSON.parse(JSON.stringify(G.save)); },
   getScore() { return G.score; },
   getCoins() { return G.save.coins; },
